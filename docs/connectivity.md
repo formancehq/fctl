@@ -119,10 +119,15 @@ No existing history or cursor is copied by that operation.
 
 `install` and `configure` accept two configuration forms, in precedence
 order: `--config` (YAML or JSON), then repeatable `--set KEY=VALUE`. Values may be inline or read locally with `@path`/`@-`.
-Configuration files use separate `env` and `files` maps of string values;
-flat configuration and flat schemas are unsupported. The CLI sends those maps
-as `configuration.env` and `configuration.files`; the file supplied to
-`--config` is a configuration input, not the full HTTP request.
+Configuration files use separate `env` and `files` maps of string values.
+The CLI sends those maps as `configuration.env` and `configuration.files`.
+The file supplied to `--config` contains those maps.
+
+Published connector schemas describe those maps under `properties.env` and
+`properties.files`. The CLI reads field metadata from both sections and
+resolves local references against the full schema. Connectivity validates
+the configuration against the full document, including root-level conditions.
+The CLI also reads older schemas with top-level `env` and `files` sections.
 
 ```yaml
 env:

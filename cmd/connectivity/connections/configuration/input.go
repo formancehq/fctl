@@ -123,8 +123,19 @@ func schemaContractFor(version *connectivity.ConnectorVersion) (schemaContract, 
 		return schemaContract{fields: map[string]SchemaField{}, open: map[ConfigKind]bool{ConfigEnv: true, ConfigFile: true}}, nil
 	}
 
-	if _, flat := version.ConfigSchema["properties"]; flat {
-		return schemaContract{}, fmt.Errorf("connector config schema must use env/files sections; flat schemas are unsupported")
+	sectionsSchema := version.ConfigSchema
+	var documentRoot map[string]any
+	if properties, present := version.ConfigSchema["properties"]; present {
+		sections, _ := stringMap(properties)
+		env, envOK := stringMap(sections["env"])
+		files, filesOK := stringMap(sections["files"])
+		_, legacyEnv := version.ConfigSchema["env"]
+		_, legacyFiles := version.ConfigSchema["files"]
+		if !envOK || env == nil || !filesOK || files == nil || legacyEnv || legacyFiles {
+			return schemaContract{}, fmt.Errorf("connector config schema must use env/files sections; flat schemas are unsupported")
+		}
+		sectionsSchema = sections
+		documentRoot = version.ConfigSchema
 	}
 	contract := schemaContract{fields: make(map[string]SchemaField), open: make(map[ConfigKind]bool)}
 	sections := []struct {
@@ -132,8 +143,8 @@ func schemaContractFor(version *connectivity.ConnectorVersion) (schemaContract, 
 		kind ConfigKind
 		raw  any
 	}{
-		{name: "env", kind: ConfigEnv, raw: version.ConfigSchema["env"]},
-		{name: "files", kind: ConfigFile, raw: version.ConfigSchema["files"]},
+		{name: "env", kind: ConfigEnv, raw: sectionsSchema["env"]},
+		{name: "files", kind: ConfigFile, raw: sectionsSchema["files"]},
 	}
 
 	for _, section := range sections {
@@ -148,7 +159,13 @@ func schemaContractFor(version *connectivity.ConnectorVersion) (schemaContract, 
 		if !ok {
 			return schemaContract{}, fmt.Errorf("connector config schema %s must be an object", section.name)
 		}
-		collected, err := collectSectionSchema(sectionSchema, sectionSchema, 0, newSchemaWalk())
+		// In the published document, local references resolve against the root,
+		// including references to definitions shared by env and files.
+		root := documentRoot
+		if root == nil {
+			root = sectionSchema
+		}
+		collected, err := collectSectionSchema(sectionSchema, root, 0, newSchemaWalk())
 		if err != nil {
 			return schemaContract{}, fmt.Errorf("connector config schema %s: %w", section.name, err)
 		}
