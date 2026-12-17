@@ -96,6 +96,38 @@ func TestShowConnectorRendersPublicFieldsVersionCountAndLatestVersionSchema(t *t
 	}
 }
 
+func TestShowConnectorRendersRootJSONSchema(t *testing.T) {
+	connector := connectorFixture("custom-example")
+	client := connectorTransportMock{
+		get: func(context.Context, string) (*connectivity.Connector, error) {
+			return &connector, nil
+		},
+		listVersions: func(context.Context, string, connectivityinternal.ListOptions) (*connectorVersionPage, error) {
+			return &connectorVersionPage{Items: []connectivity.ConnectorVersionSummary{{Version: "main"}}}, nil
+		},
+		getVersion: func(context.Context, string, string) (*connectivity.ConnectorVersion, error) {
+			return &connectivity.ConnectorVersion{Version: "main", ConfigSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"env": map[string]any{
+						"required": []any{"ENVIRONMENT"},
+						"properties": map[string]any{
+							"ENVIRONMENT":    map[string]any{"type": "string"},
+							"REPORT_API_KEY": map[string]any{"type": "string", "format": "password"},
+						},
+					},
+					"files": map[string]any{"additionalProperties": false},
+				},
+			}}, nil
+		},
+	}
+	output, err := executeCommand(testNewShowCommand(sdkFor(client)), "custom-example", "--version", "main")
+	require.NoError(t, err)
+	require.Contains(t, output, "Configuration (main) · 2 fields, 1 required")
+	require.Contains(t, output, "REPORT_API_KEY")
+	require.Contains(t, output, "secret")
+}
+
 func TestShowConnectorFollowsVersionPagination(t *testing.T) {
 	connector := connectorFixture("stripe")
 	var gotCursors []string

@@ -212,6 +212,40 @@ func TestBuildInstallConfigRoutesAssignmentsUsingSchema(t *testing.T) {
 	require.Equal(t, "routed-ca", got.Files["/etc/plugin/ca.pem"])
 }
 
+func TestBuildInstallConfigRoutesRootJSONSchemaAssignments(t *testing.T) {
+	version := &connectivity.ConnectorVersion{ConfigSchema: map[string]any{
+		"type": "object",
+		"$defs": map[string]any{
+			"token": map[string]any{"type": "string", "format": "password"},
+		},
+		"properties": map[string]any{
+			"env": map[string]any{
+				"additionalProperties": false,
+				"required":             []any{"TOKEN"},
+				"properties":           map[string]any{"TOKEN": map[string]any{"$ref": "#/$defs/token"}},
+			},
+			"files": map[string]any{
+				"additionalProperties": false,
+				"properties":           map[string]any{"/etc/example.yaml": map[string]any{"type": "string"}},
+			},
+		},
+		"allOf": []any{map[string]any{
+			"if":   map[string]any{"required": []any{"env"}},
+			"then": map[string]any{"type": "object"},
+		}},
+	}}
+	fields, err := configuration.SchemaFields(version)
+	require.NoError(t, err)
+	require.True(t, fields["TOKEN"].Password, "local references resolve from the root")
+	require.True(t, fields["TOKEN"].Required)
+
+	inputs := configuration.InputOptions{SetValues: []string{"TOKEN=placeholder", "/etc/example.yaml=enabled: true"}}
+	got, err := configuration.BuildInstallConfig(&cobra.Command{}, version, inputs, nil)
+	require.NoError(t, err)
+	require.Equal(t, "placeholder", got.Env["TOKEN"])
+	require.Equal(t, "enabled: true", got.Files["/etc/example.yaml"])
+}
+
 func TestBuildInstallConfigReportsSortedMissingRequiredKeys(t *testing.T) {
 	_, err := configuration.BuildInstallConfig(&cobra.Command{}, versionWithFullSchema(), configuration.InputOptions{}, mapReadFile(nil))
 
