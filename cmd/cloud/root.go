@@ -19,6 +19,7 @@ func NewCommand() *cobra.Command {
 			me.NewCommand(),
 			regions.NewCommand(),
 			NewGeneratePersonalTokenCommand(),
+			NewProxyCommand(),
 			apps.NewCommand(),
 		),
 	)
