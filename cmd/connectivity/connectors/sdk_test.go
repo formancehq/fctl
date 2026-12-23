@@ -2,6 +2,7 @@ package connectors
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -61,9 +62,15 @@ func TestConnectorCommandsRejectGeneratedErrorEnvelopes(t *testing.T) {
 		command := constructor(nil)
 		t.Run(command.Name(), func(t *testing.T) {
 			for _, status := range []int{http.StatusUnauthorized, http.StatusBadRequest} {
+				code, message := "invalid_query", "invalid filter"
+				if status == http.StatusUnauthorized {
+					code, message = "unauthorized", "not authorized"
+				}
+				body := fmt.Sprintf(`{"errorCode":%q,"errorMessage":%q}`, code, message)
 				var rawResponse *http.Response
-				client := sdkWithTransport(func(*http.Request) (*http.Response, error) {
-					rawResponse = connectorResponse(status, `{"errorCode":"invalid_query","errorMessage":"invalid filter"}`)
+				client := sdkWithTransport(func(request *http.Request) (*http.Response, error) {
+					rawResponse = connectorResponse(status, body)
+					rawResponse.Request = request
 					return rawResponse, nil
 				})
 				command := constructor(client)
@@ -80,19 +87,19 @@ func TestConnectorCommandsRejectGeneratedErrorEnvelopes(t *testing.T) {
 				command.SetArgs(args)
 				err := command.Execute()
 				require.Error(t, err)
-				if status == http.StatusUnauthorized {
-					var apiErr *sdkerrors.SDKError
-					require.ErrorAs(t, err, &apiErr)
-					require.Same(t, apiErr, err)
+				switch apiErr := err.(type) {
+				case *sdkerrors.SDKError:
+					// The pinned spec declares 401 separately. A composed spec
+					// with a JSON default returns the typed error below.
+					require.Equal(t, http.StatusUnauthorized, status)
 					require.Equal(t, status, apiErr.StatusCode)
 					require.Same(t, rawResponse, apiErr.RawResponse)
-					require.JSONEq(t, `{"errorCode":"invalid_query","errorMessage":"invalid filter"}`, apiErr.Body)
-				} else {
-					var apiErr *connectivity.Error
-					require.ErrorAs(t, err, &apiErr)
-					require.Same(t, apiErr, err)
-					require.Equal(t, "invalid_query", *apiErr.ErrorCode)
-					require.Equal(t, "invalid filter", *apiErr.ErrorMessage)
+					require.JSONEq(t, body, apiErr.Body)
+				case *connectivity.Error:
+					require.Equal(t, code, *apiErr.ErrorCode)
+					require.Equal(t, message, *apiErr.ErrorMessage)
+				default:
+					t.Fatalf("unexpected SDK error: %T %v", err, err)
 				}
 				require.Empty(t, out.String())
 			}
