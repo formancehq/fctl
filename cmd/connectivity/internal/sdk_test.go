@@ -1,6 +1,7 @@
 package internal
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -86,26 +87,22 @@ func TestSDKFailureClassesReturnNativeErrors(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(status)
-				if status != http.StatusUnauthorized {
-					_, _ = io.WriteString(w, body)
-				}
+				_, _ = io.WriteString(w, body)
 			}))
 			defer server.Close()
 			client := sdk.New(sdk.WithServerURL(server.URL), sdk.WithClient(server.Client()))
 			response, err := client.Connectivity.V1.ListConnections(t.Context(), operations.ListConnectionsRequest{}, nil)
 			require.Error(t, err)
 			require.Nil(t, response)
-			if status == http.StatusUnauthorized {
-				var apiError *sdkerrors.SDKError
-				require.ErrorAs(t, err, &apiError)
-				require.Same(t, apiError, err)
-				require.Equal(t, status, apiError.StatusCode)
-				require.Empty(t, apiError.Body)
-				require.NotNil(t, apiError.RawResponse)
-				require.Equal(t, status, apiError.RawResponse.StatusCode)
-				raw, readErr := io.ReadAll(apiError.RawResponse.Body)
-				require.NoError(t, readErr)
-				require.Empty(t, raw)
+			var genericError *sdkerrors.SDKError
+			if status == http.StatusUnauthorized && errors.As(err, &genericError) {
+				// The pinned Stack spec declares 401 separately. The JSON
+				// default in the new contract uses the typed error below.
+				require.Same(t, genericError, err)
+				require.Equal(t, status, genericError.StatusCode)
+				require.JSONEq(t, body, genericError.Body)
+				require.NotNil(t, genericError.RawResponse)
+				require.Equal(t, status, genericError.RawResponse.StatusCode)
 				return
 			}
 			var apiError *connectivity.Error
