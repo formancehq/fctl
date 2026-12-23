@@ -2,6 +2,7 @@ package connectors
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -231,4 +232,47 @@ func TestShowConnectorWithoutLatestVersionDoesNotInventAlias(t *testing.T) {
 			require.NotContains(t, output, "No published version.")
 		})
 	}
+}
+
+func TestShowConnectorKeepsTheCompleteVersionSchema(t *testing.T) {
+	const schema = `{
+	  "$schema":"https://json-schema.org/draft/2020-12/schema","type":"object",
+	  "properties":{"env":{"type":"object","properties":{"ENABLED":{"type":"boolean"}}},
+	                "files":{"type":"object","properties":{"/credentials.json":{"$ref":"#/$defs/Credential"}}}},
+	  "$defs":{"Credential":{"type":"string","writeOnly":true}},
+	  "if":{"properties":{"env":{"required":["ENABLED"]}}},
+	  "then":{"properties":{"files":{"required":["/credentials.json"]}}}
+	}`
+	client := sdkWithTransport(func(request *http.Request) (*http.Response, error) {
+		require.Equal(t, http.MethodGet, request.Method)
+		switch request.URL.Path {
+		case "/api/connectivity/connectors/example":
+			return connectorResponse(200, `{"name":"example","latestVersion":"v1.0.0"}`), nil
+		case "/api/connectivity/connectors/example/versions":
+			return connectorResponse(200, `{"cursor":{"data":[{"version":"v1.0.0"}],"pageSize":100,"hasMore":false}}`), nil
+		case "/api/connectivity/connectors/example/versions/v1.0.0":
+			return connectorResponse(200, `{"version":"v1.0.0","configSchema":`+schema+`}`), nil
+		default:
+			t.Fatalf("unexpected request %s", request.URL.Path)
+			return nil, nil
+		}
+	})
+	command := testNewShowCommand(client)
+	command.Flags().String(fctl.OutputFlag, "json", "")
+	output, err := executeCommand(command, "example")
+	require.NoError(t, err)
+	var envelope struct {
+		Data struct {
+			Version struct {
+				ConfigSchema json.RawMessage
+			}
+		}
+	}
+	require.NoError(t, json.Unmarshal([]byte(output), &envelope))
+	require.JSONEq(t, schema, string(envelope.Data.Version.ConfigSchema))
+
+	output, err = executeCommand(testNewShowCommand(client), "example")
+	require.NoError(t, err)
+	require.Contains(t, output, "ENABLED")
+	require.Contains(t, output, "/credentials.json")
 }

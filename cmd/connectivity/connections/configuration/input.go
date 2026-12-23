@@ -1,6 +1,7 @@
 package configuration
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -46,6 +47,32 @@ type InputOptions struct {
 }
 
 type ReadFileFunc func(cmd *cobra.Command, path string) (string, error)
+
+// SchemaDocument returns the complete wire schema from either Stack SDK model.
+func SchemaDocument(version *connectivity.ConnectorVersion) (map[string]any, error) {
+	if version == nil {
+		return nil, fmt.Errorf("connector version is required")
+	}
+	data, err := json.Marshal(version)
+	if err != nil {
+		return nil, fmt.Errorf("encode connector version: %w", err)
+	}
+	var document struct {
+		ConfigSchema map[string]any `json:"configSchema"`
+	}
+	if err := json.Unmarshal(data, &document); err != nil {
+		return nil, fmt.Errorf("decode connector config schema: %w", err)
+	}
+	return document.ConfigSchema, nil
+}
+
+func FieldsForDocument(schema map[string]any) (map[string]SchemaField, error) {
+	contract, err := schemaContractForDocument(schema)
+	if err != nil {
+		return nil, err
+	}
+	return contract.fields, nil
+}
 
 func SchemaFields(version *connectivity.ConnectorVersion) (map[string]SchemaField, error) {
 	contract, err := schemaContractFor(version)
@@ -115,27 +142,32 @@ type sectionContract struct {
 }
 
 func schemaContractFor(version *connectivity.ConnectorVersion) (schemaContract, error) {
-	if version == nil {
-		return schemaContract{}, fmt.Errorf("connector version is required")
+	schema, err := SchemaDocument(version)
+	if err != nil {
+		return schemaContract{}, err
 	}
-	if len(version.ConfigSchema) == 0 {
+	return schemaContractForDocument(schema)
+}
+
+func schemaContractForDocument(schema map[string]any) (schemaContract, error) {
+	if len(schema) == 0 {
 		// No declared constraint: route literal input and let the API validate.
 		return schemaContract{fields: map[string]SchemaField{}, open: map[ConfigKind]bool{ConfigEnv: true, ConfigFile: true}}, nil
 	}
 
-	sectionsSchema := version.ConfigSchema
+	sectionsSchema := schema
 	var documentRoot map[string]any
-	if properties, present := version.ConfigSchema["properties"]; present {
+	if properties, present := schema["properties"]; present {
 		sections, _ := stringMap(properties)
 		env, envOK := stringMap(sections["env"])
 		files, filesOK := stringMap(sections["files"])
-		_, legacyEnv := version.ConfigSchema["env"]
-		_, legacyFiles := version.ConfigSchema["files"]
+		_, legacyEnv := schema["env"]
+		_, legacyFiles := schema["files"]
 		if !envOK || env == nil || !filesOK || files == nil || legacyEnv || legacyFiles {
 			return schemaContract{}, fmt.Errorf("connector config schema must use env/files sections; flat schemas are unsupported")
 		}
 		sectionsSchema = sections
-		documentRoot = version.ConfigSchema
+		documentRoot = schema
 	}
 	contract := schemaContract{fields: make(map[string]SchemaField), open: make(map[ConfigKind]bool)}
 	sections := []struct {
