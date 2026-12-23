@@ -68,9 +68,8 @@ func TestConnectorCommandsRejectGeneratedErrorEnvelopes(t *testing.T) {
 				}
 				body := fmt.Sprintf(`{"errorCode":%q,"errorMessage":%q}`, code, message)
 				var rawResponse *http.Response
-				client := sdkWithTransport(func(request *http.Request) (*http.Response, error) {
+				client := sdkWithTransport(func(*http.Request) (*http.Response, error) {
 					rawResponse = connectorResponse(status, body)
-					rawResponse.Request = request
 					return rawResponse, nil
 				})
 				command := constructor(client)

@@ -16,10 +16,13 @@ func initHooks(h *Hooks) {
 	// The following methods are available for registering hooks:
 	_ = h.registerSDKInitHook
 	_ = h.registerBeforeRequestHook
+	_ = h.registerAfterSuccessHook
+	_ = h.registerAfterErrorHook
 
-	// Generated clients can dispatch default responses through either hook,
-	// depending on the operation and retry configuration.
-	connectivityUnauthorized := connectivityUnauthorizedHook{}
-	h.registerAfterSuccessHook(connectivityUnauthorized)
-	h.registerAfterErrorHook(connectivityUnauthorized)
+	// Example:
+	// exampleHook := &ExampleHook{}
+	// h.registerSDKInitHook(exampleHook)
+	// h.registerBeforeRequestHook(exampleHook)
+	// h.registerAfterErrorHook(exampleHook)
+	// h.registerAfterSuccessHook(exampleHook)
 }

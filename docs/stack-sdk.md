@@ -72,10 +72,6 @@ channel. Consumers must handle the returned error before using the response;
 the previous `response.Error` field is no longer generated. JSON application
 errors carry `errorCode`, `errorMessage` and string `details`. Non-JSON and
 bodyless responses use `sdkerrors.SDKError`, retaining the HTTP status and body.
-A Connectivity-only SDK hook preserves a bodyless HTTP 401 before the SDK
-decodes the response. This supports older servers that set
-`Content-Type: application/json` on an empty response, including when a
-newer Stack spec describes the 401 under a JSON `default` response.
 
 Payments raw provider objects retain their fields in JSON output, but generic
 JSON numbers use `float64` and are not lossless above 2^53. Compatibility with

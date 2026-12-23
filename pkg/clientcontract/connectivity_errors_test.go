@@ -62,23 +62,15 @@ func TestConnectivityApplicationFailuresUseErrorChannel(t *testing.T) {
 }
 
 func TestConnectivityBodylessUnauthorizedPreservesHTTPStatus(t *testing.T) {
-	for name, contentType := range map[string]string{
-		"without content type": "",
-		"legacy JSON header":   "application/json",
-	} {
-		t.Run(name, func(t *testing.T) {
-			sdk := connectivityErrorSDK(t, http.StatusUnauthorized, contentType, "")
-			response, err := sdk.Connectivity.V1.ListConnections(t.Context(), operations.ListConnectionsRequest{}, nil)
-			require.Nil(t, response)
-			var apiErr *sdkerrors.SDKError
-			require.ErrorAs(t, err, &apiErr)
-			require.Equal(t, http.StatusUnauthorized, apiErr.StatusCode)
-			require.Empty(t, apiErr.Body)
-			require.NotNil(t, apiErr.RawResponse)
-			require.Equal(t, http.StatusUnauthorized, apiErr.RawResponse.StatusCode)
-			require.Equal(t, contentType, apiErr.RawResponse.Header.Get("Content-Type"))
-		})
-	}
+	sdk := connectivityErrorSDK(t, http.StatusUnauthorized, "", "")
+	response, err := sdk.Connectivity.V1.ListConnections(t.Context(), operations.ListConnectionsRequest{}, nil)
+	require.Nil(t, response)
+	var apiErr *sdkerrors.SDKError
+	require.ErrorAs(t, err, &apiErr)
+	require.Equal(t, http.StatusUnauthorized, apiErr.StatusCode)
+	require.Empty(t, apiErr.Body)
+	require.NotNil(t, apiErr.RawResponse)
+	require.Equal(t, http.StatusUnauthorized, apiErr.RawResponse.StatusCode)
 }
 
 func TestConnectivityNonJSONFailurePreservesHTTPResponse(t *testing.T) {
