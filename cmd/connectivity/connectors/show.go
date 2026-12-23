@@ -198,7 +198,11 @@ func (c *ShowController) Render(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	fields := schemaFields(c.store.Version.ConfigSchema)
+	schema, err := configuration.SchemaDocument(c.store.Version)
+	if err != nil {
+		return err
+	}
+	fields := schemaFields(schema)
 	if len(fields) == 0 {
 		fctl.Section.WithWriter(out).Println("Configuration (" + c.store.Version.Version + ")")
 		_, err := fmt.Fprintln(out, "No configurable fields.")
@@ -216,7 +220,7 @@ func (c *ShowController) Render(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	rules := schemaRules(c.store.Version.ConfigSchema)
+	rules := schemaRules(schema)
 	if len(rules) == 0 {
 		return nil
 	}
@@ -332,7 +336,7 @@ func schemaFields(schema map[string]any) []schemaField {
 // oneOf or local $ref, found by the same collector install and configure use,
 // and marks fields that composition makes required.
 func appendComposedFields(schema map[string]any, fields []schemaField, placements map[string]placement) []schemaField {
-	composed, err := configuration.SchemaFields(&connectivity.ConnectorVersion{ConfigSchema: schema})
+	composed, err := configuration.FieldsForDocument(schema)
 	if err != nil {
 		return fields
 	}

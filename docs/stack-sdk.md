@@ -53,6 +53,12 @@ generation local and cannot be combined with a frozen workflow lock.
 
 ## Consumer contracts and limits
 
+Connectivity commands read the complete `configSchema` wire document
+from either the free-form or the typed Stack SDK model. Forms and completion
+retain the root context so field metadata can resolve local references. The
+Stack release pin can be refreshed once an immutable release carries the
+typed contract.
+
 Ledger `server-infos` retains the original `/api/ledger/_info` route and `data`
 envelope through `Ledger.V1.GetInfo`. Import resume reads the latest log ID
 through the SDK without a response-body fallback. Contract tests cover schema
