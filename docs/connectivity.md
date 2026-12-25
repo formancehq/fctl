@@ -119,9 +119,9 @@ No existing history or cursor is copied by that operation.
 
 `install` and `configure` accept two configuration forms, in precedence
 order: `--config` (YAML or JSON), then repeatable `--set KEY=VALUE`. Values may be inline or read locally with `@path`/`@-`.
-Values use the JSON type the connector schema declares: `--set PAGE_SIZE=10` sends the number `10`, `--set ENABLED=true` a boolean and
+`env` values use the JSON type the connector schema declares: `--set PAGE_SIZE=10` sends the number `10`, `--set ENABLED=true` a boolean and
 `--set 'IDS=["a"]'` a list. A value that does not match is refused before the request.
-Configuration files use separate `env` and `files` maps of values.
+Configuration files use separate `env` and `files` maps; a `files` value is the text of the file.
 The CLI sends those maps as `configuration.env` and `configuration.files`.
 The file supplied to `--config` contains those maps.
 

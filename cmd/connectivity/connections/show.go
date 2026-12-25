@@ -197,8 +197,7 @@ func configRows(config *connectivity.ConnectionConfiguration, defaults map[strin
 	for key, value := range config.Env {
 		rows = append(rows, []string{key, "env", valueText(value)})
 	}
-	for key, content := range config.Files {
-		value := valueText(content)
+	for key, value := range config.Files {
 		lines := strings.Split(strings.TrimRight(value, "\n"), "\n")
 		if len(lines) > 1 {
 			value = fmt.Sprintf("%s … (%d lines)", lines[0], len(lines))

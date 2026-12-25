@@ -48,7 +48,7 @@ func TestConfigFileValuesUseTheTypesOfTheConnectorSchema(t *testing.T) {
 	body, err := json.Marshal(config.Env)
 	require.NoError(t, err)
 	require.JSONEq(t, `{"SIZE":1,"RATE":0.5,"ON":true,"IDS":["a"],"NAME":"1"}`, string(body))
-	for _, document := range []string{"env: {NAME: 1}", "env: {SIZE: true}", "env: {NAME: {secretRef: x}}"} {
+	for _, document := range []string{"env: {NAME: 1}", "env: {SIZE: true}", "env: {NAME: {secretRef: x}}", "files: {/a: 1}", "files: {/a: {}}"} {
 		_, err := build(document)
 		require.Error(t, err, document)
 	}

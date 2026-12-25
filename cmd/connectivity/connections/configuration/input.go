@@ -889,8 +889,12 @@ func literalValue(raw string) (string, error) {
 }
 
 // typedValue reads command-line text as the JSON type the connector schema
-// declares: the API refuses "1" for an integer. Its errors omit the value.
+// declares: the API refuses "1" for an integer. A file is always text. Its
+// errors omit the value.
 func typedValue(field SchemaField, text string) (any, error) {
+	if field.Kind == ConfigFile {
+		return text, nil
+	}
 	switch field.JSONType {
 	case "integer", "number", "boolean", "array", "object":
 	default:
@@ -933,7 +937,10 @@ func documentValue(field SchemaField, raw any) (any, error) {
 		}
 		return typedValue(field, literal)
 	}
-	if _, object := raw.(map[string]any); object && field.JSONType != "object" {
+	if field.Kind == ConfigFile {
+		return nil, errors.New("expected the text of the file")
+	}
+	if _, object := raw.(map[string]any); object {
 		return nil, errors.New("Kubernetes reference objects are unsupported; supply a value")
 	}
 	encoded, err := json.Marshal(raw)
@@ -1148,9 +1155,10 @@ func applyValue(config *connectivity.ConnectionConfiguration, field SchemaField,
 		config.Env[field.Key] = value
 	} else {
 		if config.Files == nil {
-			config.Files = map[string]any{}
+			config.Files = map[string]string{}
 		}
-		config.Files[field.Key] = value
+		// typedValue and documentValue only return text for a file.
+		config.Files[field.Key], _ = value.(string)
 	}
 }
 
@@ -1164,7 +1172,7 @@ func hasValue(config *connectivity.ConnectionConfiguration, field SchemaField) b
 }
 
 func cloneConfig(source *connectivity.ConnectionConfiguration) *connectivity.ConnectionConfiguration {
-	clone := &connectivity.ConnectionConfiguration{Env: map[string]any{}, Files: map[string]any{}}
+	clone := &connectivity.ConnectionConfiguration{Env: map[string]any{}, Files: map[string]string{}}
 	if source != nil {
 		maps.Copy(clone.Env, source.Env)
 		maps.Copy(clone.Files, source.Files)

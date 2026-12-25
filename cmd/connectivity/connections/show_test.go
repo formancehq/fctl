@@ -25,7 +25,7 @@ type showInstanceClientMock struct {
 func TestShowRendersPortableStatusAndConfigurationValues(t *testing.T) {
 	instance := instanceFixture("stripe-eu")
 	instance.ConnectionConfiguration.Env = map[string]any{"TOKEN": "must-not-leak"}
-	instance.ConnectionConfiguration.Files = map[string]any{"/etc/plugin/config.yaml": "also-must-not-leak"}
+	instance.ConnectionConfiguration.Files = map[string]string{"/etc/plugin/config.yaml": "also-must-not-leak"}
 	output, err := executeCommand(testNewShowCommand(factoryWithInstance(instance)), "stripe-eu")
 	require.NoError(t, err)
 	for _, value := range []string{"stripe-eu", "stripe", "main", "Connection", "Target", "version 2.0.0", "Applied Version", "active", "running (progress 42)", "(may be historical) source temporarily unavailable", "TOKEN", "env", "/etc/plugin/config.yaml", "file"} {

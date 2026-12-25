@@ -27,7 +27,7 @@ func TestConfigureBuildsNestedPatchFromCurrentConfigAndChangedScalars(t *testing
 	current := instanceFixture("stripe-eu")
 	setInstanceConfig(&current, &connectivity.ConnectionConfiguration{
 		Env:   map[string]any{"API_URL": "https://current.example"},
-		Files: map[string]any{"/etc/a": "old", "/etc/b": "kept"},
+		Files: map[string]string{"/etc/a": "old", "/etc/b": "kept"},
 	})
 	returned := instanceFixture("stripe-eu")
 	var order []string
