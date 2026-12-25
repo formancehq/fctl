@@ -159,7 +159,7 @@ func TestConnectionConfigPatchCarriesIntentForRedactedValues(t *testing.T) {
 		t.Run(document, func(t *testing.T) {
 			current := instanceFixture("stripe-eu")
 			// TOKEN and the password file are intentionally absent from the readback.
-			current.ConnectionConfiguration.Env = map[string]string{"API_URL": "old-url", "TIMEOUT": "kept"}
+			current.ConnectionConfiguration.Env = map[string]any{"API_URL": "old-url", "TIMEOUT": "kept"}
 			current.ConnectionConfiguration.Files = map[string]string{"/etc/plugin/config.yaml": "kept-file"}
 			var got map[string]any
 			client := configureClientMock{getInstance: func(context.Context, string) (*connectivity.Connection, error) { return &current, nil }, connectorVersions: connectorVersions{getVersion: func(context.Context, string, string) (*connectivity.ConnectorVersion, error) {
@@ -183,7 +183,7 @@ func TestConnectionConfigPatchCarriesIntentForRedactedValues(t *testing.T) {
 
 func TestConnectionConfigurePreservesOmittedRequiredPasswords(t *testing.T) {
 	current := instanceFixture("stripe-eu")
-	current.ConnectionConfiguration.Env = map[string]string{"API_URL": "old-url"}
+	current.ConnectionConfiguration.Env = map[string]any{"API_URL": "old-url"}
 	current.ConnectionConfiguration.Files = map[string]string{"/etc/plugin/config.yaml": "kept-file"}
 	var got map[string]any
 	client := configureClientMock{getInstance: func(context.Context, string) (*connectivity.Connection, error) { return &current, nil }, connectorVersions: connectorVersions{getVersion: func(context.Context, string, string) (*connectivity.ConnectorVersion, error) {
@@ -222,7 +222,7 @@ func TestConnectionConfigureCompletionUsesNewPinInsteadOfExistingChannel(t *test
 func TestConnectionShowAllowsUnboundPublicConfiguration(t *testing.T) {
 	current := instanceFixture("stripe-eu")
 	current.ConnectionConfiguration.Connector = stringPtr("")
-	current.ConnectionConfiguration.Env = map[string]string{"TOKEN": "hidden-token"}
+	current.ConnectionConfiguration.Env = map[string]any{"TOKEN": "hidden-token"}
 	output, err := executeCommand(testNewShowCommand(factoryWithInstance(current)), "stripe-eu")
 	require.NoError(t, err)
 	require.Contains(t, output, "TOKEN")
@@ -230,7 +230,7 @@ func TestConnectionShowAllowsUnboundPublicConfiguration(t *testing.T) {
 }
 
 func TestConnectionConfigNullEntriesHonorSetPrecedence(t *testing.T) {
-	current := &connectivity.ConnectionConfiguration{Env: map[string]string{"TOKEN": "old-token"}, Files: map[string]string{"/etc/plugin/ca.pem": "old-ca"}}
+	current := &connectivity.ConnectionConfiguration{Env: map[string]any{"TOKEN": "old-token"}, Files: map[string]string{"/etc/plugin/ca.pem": "old-ca"}}
 	patch := map[string]any{}
 	desired, err := configuration.BuildConfigureConfig(&cobra.Command{}, versionWithFullSchema(), current, configuration.InputOptions{Patch: patch, ConfigFile: "patch", SetValues: []string{"TOKEN=new-token"}}, mockReadFile(map[string]string{"patch": "env:\n  TOKEN: null\nfiles:\n  /etc/plugin/ca.pem: null\n"}))
 	require.NoError(t, err)

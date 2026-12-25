@@ -24,7 +24,7 @@ type showInstanceClientMock struct {
 
 func TestShowRendersPortableStatusAndConfigurationValues(t *testing.T) {
 	instance := instanceFixture("stripe-eu")
-	instance.ConnectionConfiguration.Env = map[string]string{"TOKEN": "must-not-leak"}
+	instance.ConnectionConfiguration.Env = map[string]any{"TOKEN": "must-not-leak"}
 	instance.ConnectionConfiguration.Files = map[string]string{"/etc/plugin/config.yaml": "also-must-not-leak"}
 	output, err := executeCommand(testNewShowCommand(factoryWithInstance(instance)), "stripe-eu")
 	require.NoError(t, err)
@@ -40,7 +40,7 @@ func TestShowRendersPortableStatusAndConfigurationValues(t *testing.T) {
 
 func TestShowPlainOutputShowsReturnedConfigValues(t *testing.T) {
 	instance := instanceWithTwoFiles()
-	instance.ConnectionConfiguration.Env = map[string]string{
+	instance.ConnectionConfiguration.Env = map[string]any{
 		"API_KEY": "must-not-leak",
 	}
 	command := testNewShowCommand(factoryWithInstance(*instance))
@@ -67,7 +67,7 @@ func TestShowPlainOutputOmitsUnsupportedStartSequence(t *testing.T) {
 
 func TestShowConnectionJSONPreservesCompleteModel(t *testing.T) {
 	instance := instanceFixture("stripe-eu")
-	setInstanceConfig(&instance, &connectivity.ConnectionConfiguration{Env: map[string]string{
+	setInstanceConfig(&instance, &connectivity.ConnectionConfiguration{Env: map[string]any{
 		"API_KEY": "json-keeps-full-model",
 	}})
 	command := testNewShowCommand(factoryWithInstance(instance))
@@ -191,7 +191,7 @@ func TestShowRawLastErrorWithoutIngestion(t *testing.T) {
 
 func TestShowGivenSchemaDefaultsThenAddsUnsetKeysOnly(t *testing.T) {
 	instance := instanceFixture("stripe-eu")
-	instance.ConnectionConfiguration.Env = map[string]string{"REGION": "us"}
+	instance.ConnectionConfiguration.Env = map[string]any{"REGION": "us"}
 	var requestedVersion string
 	client := showInstanceClientMock{
 		get: func(context.Context, string) (*connectivity.Connection, error) { return &instance, nil },
@@ -237,7 +237,7 @@ func TestShowGivenAnUnreadableSchemaThenStillShowsTheConnection(t *testing.T) {
 }
 
 func TestConfigRowsListsDefaultsWithReturnedValues(t *testing.T) {
-	config := &connectivity.ConnectionConfiguration{Env: map[string]string{"REGION": "us"}}
+	config := &connectivity.ConnectionConfiguration{Env: map[string]any{"REGION": "us"}}
 
 	rows := configRows(config, map[string]string{"PAGE_SIZE": "100"})
 

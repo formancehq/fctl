@@ -271,7 +271,7 @@ func TestInstallPreservesVersionAndCreateAPIErrorsAndRejectsEmptyResponses(t *te
 
 func TestInstallJSONStoresCompleteReturnedConnection(t *testing.T) {
 	returned := instanceFixture("stripe-eu")
-	setInstanceConfig(&returned, &connectivity.ConnectionConfiguration{Env: map[string]string{
+	setInstanceConfig(&returned, &connectivity.ConnectionConfiguration{Env: map[string]any{
 		"TOKEN": "preserved-in-json",
 	}})
 	client := mutationClientMock{

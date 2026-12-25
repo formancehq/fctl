@@ -111,7 +111,7 @@ func schemaDefaults(ctx context.Context, client *sdk.FormanceV1, instance *conne
 		if _, set := config.Files[key]; set {
 			continue
 		}
-		defaults[key] = defaultText(field.Default)
+		defaults[key] = valueText(field.Default)
 	}
 	if len(defaults) == 0 {
 		return nil
@@ -119,7 +119,7 @@ func schemaDefaults(ctx context.Context, client *sdk.FormanceV1, instance *conne
 	return defaults
 }
 
-func defaultText(value any) string {
+func valueText(value any) string {
 	if text, ok := value.(string); ok {
 		return text
 	}
@@ -195,7 +195,7 @@ func configRows(config *connectivity.ConnectionConfiguration, defaults map[strin
 		rows = append(rows, []string{key, "default", value})
 	}
 	for key, value := range config.Env {
-		rows = append(rows, []string{key, "env", value})
+		rows = append(rows, []string{key, "env", valueText(value)})
 	}
 	for key, value := range config.Files {
 		lines := strings.Split(strings.TrimRight(value, "\n"), "\n")
