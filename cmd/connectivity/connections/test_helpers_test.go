@@ -47,7 +47,7 @@ func instanceFixture(name string) connectivity.Connection {
 }
 func instanceWithTwoFiles() *connectivity.Connection {
 	instance := instanceFixture("stripe-eu")
-	instance.ConnectionConfiguration.Files = map[string]string{"/etc/plugin/config.yaml": "private config", "/etc/plugin/ca.pem": "private ca"}
+	instance.ConnectionConfiguration.Files = map[string]any{"/etc/plugin/config.yaml": "private config", "/etc/plugin/ca.pem": "private ca"}
 	return &instance
 }
 

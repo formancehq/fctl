@@ -23,6 +23,7 @@ func TestSchemaFieldsExtractsEnvironmentAndFileMetadata(t *testing.T) {
 		Password:    true,
 		Description: "Authentication token",
 		Type:        "password",
+		JSONType:    "string",
 	}, fields["TOKEN"])
 	require.Equal(t, configuration.SchemaField{
 		Key:         "/etc/plugin/config.yaml",
@@ -30,6 +31,7 @@ func TestSchemaFieldsExtractsEnvironmentAndFileMetadata(t *testing.T) {
 		Required:    true,
 		Description: "Connector configuration",
 		Type:        "string",
+		JSONType:    "string",
 	}, fields["/etc/plugin/config.yaml"])
 	require.False(t, fields["TIMEOUT"].Required)
 	require.True(t, fields["/etc/plugin/ca.pem"].Password)
@@ -365,10 +367,10 @@ func TestBuildConfigDecodeErrorsRetainLineNumbers(t *testing.T) {
 }
 
 func TestBuildConfigureConfigPreservesUntouchedFiles(t *testing.T) {
-	current := &connectivity.ConnectionConfiguration{Files: map[string]string{"/etc/a": "a", "/etc/b": "b"}}
+	current := &connectivity.ConnectionConfiguration{Files: map[string]any{"/etc/a": "a", "/etc/b": "b"}}
 	got, err := configuration.BuildConfigureConfig(&cobra.Command{}, versionWithFileSchema(), current, configuration.InputOptions{SetValues: []string{"/etc/a=@new"}}, mapReadFile(map[string]string{"new": "changed"}))
 	require.NoError(t, err)
-	require.Equal(t, map[string]string{"/etc/a": "changed", "/etc/b": "b"}, got.Files)
+	require.Equal(t, map[string]any{"/etc/a": "changed", "/etc/b": "b"}, got.Files)
 	require.Equal(t, "a", current.Files["/etc/a"])
 }
 
@@ -382,10 +384,10 @@ func TestBuildInstallConfigRejectsStructuredFileWithoutPath(t *testing.T) {
 
 func TestBuildConfigureConfigDeepCopiesCurrentConfiguration(t *testing.T) {
 	current := &connectivity.ConnectionConfiguration{
-		Env: map[string]string{
+		Env: map[string]any{
 			"API_URL": "https://current.example",
 		},
-		Files: map[string]string{"/etc/a": "current-a"},
+		Files: map[string]any{"/etc/a": "current-a"},
 	}
 
 	got, err := configuration.BuildConfigureConfig(&cobra.Command{}, versionWithFileSchema(), current, configuration.InputOptions{
@@ -416,7 +418,7 @@ func TestConfigurationReadErrorsDoNotEchoSecretContents(t *testing.T) {
 }
 
 func TestConfigureEmptyMapsPreserveReadbackAndSendNoDeletions(t *testing.T) {
-	current := &connectivity.ConnectionConfiguration{Env: map[string]string{"API_URL": "kept"}, Files: map[string]string{"/etc/plugin/config.yaml": "kept-file"}}
+	current := &connectivity.ConnectionConfiguration{Env: map[string]any{"API_URL": "kept"}, Files: map[string]any{"/etc/plugin/config.yaml": "kept-file"}}
 	patch := map[string]any{}
 	got, err := configuration.BuildConfigureConfig(&cobra.Command{}, versionWithOptionalSchema(), current, configuration.InputOptions{ConfigFile: "patch", Patch: patch}, mapReadFile(map[string]string{"patch": "env: {}\nfiles: {}\n"}))
 	require.NoError(t, err)

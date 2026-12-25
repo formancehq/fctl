@@ -26,8 +26,8 @@ type configureClientMock struct {
 func TestConfigureBuildsNestedPatchFromCurrentConfigAndChangedScalars(t *testing.T) {
 	current := instanceFixture("stripe-eu")
 	setInstanceConfig(&current, &connectivity.ConnectionConfiguration{
-		Env:   map[string]string{"API_URL": "https://current.example"},
-		Files: map[string]string{"/etc/a": "old", "/etc/b": "kept"},
+		Env:   map[string]any{"API_URL": "https://current.example"},
+		Files: map[string]any{"/etc/a": "old", "/etc/b": "kept"},
 	})
 	returned := instanceFixture("stripe-eu")
 	var order []string

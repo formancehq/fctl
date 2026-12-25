@@ -90,7 +90,7 @@ func TestListConnectionsGivenNarrowTerminalThenRowsAreStacked(t *testing.T) {
 
 func TestShowConnectionSummarizesFiles(t *testing.T) {
 	instance := catalogConnection()
-	instance.ConnectionConfiguration.Files = map[string]string{"/etc/modulr/client.pem": "-----BEGIN CERTIFICATE-----\nMIIB\nMIIC\n-----END CERTIFICATE-----\n"}
+	instance.ConnectionConfiguration.Files = map[string]any{"/etc/modulr/client.pem": "-----BEGIN CERTIFICATE-----\nMIIB\nMIIC\n-----END CERTIFICATE-----\n"}
 
 	output, err := executeCommand(testNewShowCommand(factoryWithInstance(instance)), instance.Name)
 
