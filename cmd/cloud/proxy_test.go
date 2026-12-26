@@ -6,12 +6,16 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
 
+	"github.com/formancehq/go-libs/v4/oidc"
+
 	"github.com/formancehq/fctl/v3/internal/localproxy"
+	fctl "github.com/formancehq/fctl/v3/pkg"
 )
 
 func newTestProxy(t *testing.T, allowedOrigins ...string) http.Handler {
@@ -57,6 +61,48 @@ func TestProxySelectsTokenByRoute(t *testing.T) {
 			handler.ServeHTTP(rec, req)
 			require.Equal(t, http.StatusOK, rec.Code)
 			require.Equal(t, "GET /api"+path+" Bearer "+token, rec.Body.String())
+		})
+	}
+}
+
+func TestProxyReturnsBadGatewayWhenDiscoveryFails(t *testing.T) {
+	membership := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(membership.Close)
+	target, err := url.Parse(membership.URL)
+	require.NoError(t, err)
+
+	cmd := &cobra.Command{}
+	cmd.SetContext(t.Context())
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.Flags().String(fctl.ConfigDir, t.TempDir(), "")
+
+	expired := fctl.AccessToken{Refresh: "refresh-token"}
+	expired.Claims.Expiration = oidc.Time(time.Now().Add(-time.Hour).Unix())
+	expired.Claims.OrganizationID = "org1"
+	require.NoError(t, fctl.WriteProfile(cmd, "profile", fctl.Profile{
+		MembershipURI: membership.URL,
+		RootTokens:    &fctl.Tokens{Access: expired},
+	}))
+	require.NoError(t, fctl.WriteOrganizationToken(cmd, "profile", expired))
+
+	relyingParty := fctl.NewLazyRelyingParty(t.Context(), membership.Client(), membership.URL)
+	handler := localproxy.NewHandler(cmd, target, newMembershipTransport(
+		http.DefaultTransport,
+		target,
+		"org1",
+		fctl.NewMembershipTokenSource(cmd, relyingParty, "profile"),
+		fctl.NewOrganizationTokenSource(cmd, relyingParty, "profile", "org1"),
+	), nil)
+
+	for _, path := range []string{"/me", "/organizations/org1"} {
+		t.Run(path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+			require.Equal(t, http.StatusBadGateway, rec.Code)
+			require.Contains(t, rec.Body.String(), "OIDC discovery failed")
 		})
 	}
 }
