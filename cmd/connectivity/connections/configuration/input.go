@@ -1,9 +1,12 @@
 package configuration
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
+	"math/big"
 	"net/url"
 	"slices"
 	"sort"
@@ -33,6 +36,8 @@ type SchemaField struct {
 	Enum []string
 	// Type is the schema format, else its type, for display.
 	Type string
+	// JSONType is the declared JSON type, "" when the schema declares none.
+	JSONType string
 	// Default is the schema default when HasDefault is true.
 	Default    any
 	HasDefault bool
@@ -182,6 +187,7 @@ func schemaContractFor(version *connectivity.ConnectorVersion) (schemaContract, 
 				Description: definition.description,
 				Enum:        knownEnum(definition),
 				Type:        displayType(definition),
+				JSONType:    definition.typ,
 				Default:     definition.defaultVal,
 				HasDefault:  definition.defaultSet,
 			}
@@ -848,8 +854,12 @@ func buildConfig(cmd *cobra.Command, version *connectivity.ConnectorVersion, bas
 		if err != nil {
 			return nil, fmt.Errorf("configuration key %q: %w", key, err)
 		}
-		applyValue(config, field, parsed)
-		if err := recordValue(inputs.Patch, field, parsed); err != nil {
+		typed, err := typedValue(field, parsed)
+		if err != nil {
+			return nil, fmt.Errorf("configuration key %q: %w", key, err)
+		}
+		applyValue(config, field, typed)
+		if err := recordValue(inputs.Patch, field, typed); err != nil {
 			return nil, err
 		}
 	}
@@ -876,6 +886,74 @@ func literalValue(raw string) (string, error) {
 		return "", fmt.Errorf("Kubernetes references are unsupported; supply a literal value or use @file / @- with --set")
 	}
 	return raw, nil
+}
+
+// typedValue reads command-line text as the JSON type the connector schema
+// declares: the API refuses "1" for an integer. A file is always text. Its
+// errors omit the value.
+func typedValue(field SchemaField, text string) (any, error) {
+	if field.Kind == ConfigFile {
+		return text, nil
+	}
+	switch field.JSONType {
+	case "integer", "number", "boolean", "array", "object":
+	default:
+		return text, nil
+	}
+	decoder := json.NewDecoder(strings.NewReader(text))
+	decoder.UseNumber()
+	var value any
+	if err := decoder.Decode(&value); err == nil && errors.Is(decoder.Decode(new(any)), io.EOF) && hasJSONType(value, field.JSONType) {
+		return value, nil
+	}
+	return nil, fmt.Errorf("expected a JSON %s", field.JSONType)
+}
+
+func hasJSONType(value any, name string) bool {
+	switch value := value.(type) {
+	case json.Number:
+		if name == "integer" {
+			number, ok := new(big.Rat).SetString(value.String())
+			return ok && number.IsInt()
+		}
+		return name == "number"
+	case bool:
+		return name == "boolean"
+	case []any:
+		return name == "array"
+	case map[string]any:
+		return name == "object"
+	}
+	return false
+}
+
+// documentValue reads one value of a YAML or JSON configuration file. Text is
+// converted like --set; another type is kept and must match the schema.
+func documentValue(field SchemaField, raw any) (any, error) {
+	if text, ok := raw.(string); ok {
+		literal, err := literalValue(text)
+		if err != nil {
+			return nil, err
+		}
+		return typedValue(field, literal)
+	}
+	if field.Kind == ConfigFile {
+		return nil, errors.New("expected the text of the file")
+	}
+	if _, object := raw.(map[string]any); object {
+		return nil, errors.New("Kubernetes reference objects are unsupported; supply a value")
+	}
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		return nil, errors.New("value cannot be represented in JSON")
+	}
+	if field.JSONType == "string" {
+		return nil, errors.New("expected a string; quote the value")
+	}
+	if field.JSONType == "" || strings.Contains(field.JSONType, "|") {
+		return raw, nil
+	}
+	return typedValue(field, string(encoded))
 }
 
 func parseSetValue(cmd *cobra.Command, read ReadFileFunc, raw string) (string, error) {
@@ -985,7 +1063,7 @@ func applyConfigDocument(config *connectivity.ConnectionConfiguration, contract 
 		}
 		values, ok := raw.(map[string]any)
 		if !ok {
-			return fmt.Errorf("invalid YAML/JSON configuration: env and files must be mappings of literal strings or null")
+			return fmt.Errorf("invalid YAML/JSON configuration: env and files must be mappings of values or null")
 		}
 		for key, rawValue := range values {
 			field, exists := configField(contract, key, kind)
@@ -1004,16 +1082,12 @@ func applyConfigDocument(config *connectivity.ConnectionConfiguration, contract 
 				}
 				continue
 			}
-			value, ok := rawValue.(string)
-			if !ok {
-				return fmt.Errorf("configuration key %q: expected a literal string or null; Kubernetes reference objects are unsupported", key)
-			}
-			parsed, err := literalValue(value)
+			parsed, err := documentValue(field, rawValue)
 			if err != nil {
 				return fmt.Errorf("configuration key %q: %w", key, err)
 			}
 			applyValue(config, field, parsed)
-			if err := recordValue(patch, field, value); err != nil {
+			if err := recordValue(patch, field, parsed); err != nil {
 				return err
 			}
 		}
@@ -1049,7 +1123,7 @@ func configDecodeError(err error) error {
 	if len(locations) > 0 {
 		location = " at lines " + strings.Join(locations, ", ")
 	}
-	return fmt.Errorf("invalid YAML/JSON configuration%s: expected env and files mappings of literal strings or null", location)
+	return fmt.Errorf("invalid YAML/JSON configuration%s: expected env and files mappings of values or null", location)
 }
 
 func configField(contract schemaContract, key string, kind ConfigKind) (SchemaField, bool) {
@@ -1073,17 +1147,18 @@ func assignmentField(contract schemaContract, key string) (SchemaField, bool) {
 	return configField(contract, key, kind)
 }
 
-func applyValue(config *connectivity.ConnectionConfiguration, field SchemaField, value string) {
+func applyValue(config *connectivity.ConnectionConfiguration, field SchemaField, value any) {
 	if field.Kind == ConfigEnv {
 		if config.Env == nil {
-			config.Env = map[string]string{}
+			config.Env = map[string]any{}
 		}
 		config.Env[field.Key] = value
 	} else {
 		if config.Files == nil {
 			config.Files = map[string]string{}
 		}
-		config.Files[field.Key] = value
+		// typedValue and documentValue only return text for a file.
+		config.Files[field.Key], _ = value.(string)
 	}
 }
 
@@ -1097,7 +1172,7 @@ func hasValue(config *connectivity.ConnectionConfiguration, field SchemaField) b
 }
 
 func cloneConfig(source *connectivity.ConnectionConfiguration) *connectivity.ConnectionConfiguration {
-	clone := &connectivity.ConnectionConfiguration{Env: map[string]string{}, Files: map[string]string{}}
+	clone := &connectivity.ConnectionConfiguration{Env: map[string]any{}, Files: map[string]string{}}
 	if source != nil {
 		maps.Copy(clone.Env, source.Env)
 		maps.Copy(clone.Files, source.Files)

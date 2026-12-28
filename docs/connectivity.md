@@ -119,7 +119,9 @@ No existing history or cursor is copied by that operation.
 
 `install` and `configure` accept two configuration forms, in precedence
 order: `--config` (YAML or JSON), then repeatable `--set KEY=VALUE`. Values may be inline or read locally with `@path`/`@-`.
-Configuration files use separate `env` and `files` maps of string values.
+`env` values use the JSON type the connector schema declares: `--set PAGE_SIZE=10` sends the number `10`, `--set ENABLED=true` a boolean and
+`--set 'IDS=["a"]'` a list. A value that does not match is refused before the request.
+Configuration files use separate `env` and `files` maps; a `files` value is the text of the file.
 The CLI sends those maps as `configuration.env` and `configuration.files`.
 The file supplied to `--config` contains those maps.
 
@@ -137,7 +139,7 @@ files:
     account: example
 ```
 
-Configuration values are literals. Kubernetes Secret/ConfigMap references,
+Configuration entries hold their value directly. Kubernetes Secret/ConfigMap references,
 structured `{value: ...}` entries, file lists and file modes are unsupported.
 Supply contents through a local configuration file or `--set KEY=@path`.
 `connectors show <connector>` lists the keys a configuration file can set.

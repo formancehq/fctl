@@ -96,7 +96,7 @@ func TestListConnectionsRejectsRawQueryCombinedWithSugarFlags(t *testing.T) {
 
 func TestListConnectionsJSONPreservesCompleteModelsAndContinuation(t *testing.T) {
 	instance := instanceFixture("stripe-eu")
-	setInstanceConfig(&instance, &connectivity.ConnectionConfiguration{Env: map[string]string{
+	setInstanceConfig(&instance, &connectivity.ConnectionConfiguration{Env: map[string]any{
 		"API_KEY": "json-keeps-full-model",
 	}})
 	client := listInstanceClientMock{list: func(context.Context, connectivityinternal.ListOptions) (*testConnectionList, error) {
