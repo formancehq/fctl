@@ -224,6 +224,13 @@ func Authenticate(
 }
 
 func Refresh(ctx context.Context, relyingParty client.RelyingParty, token AccessToken) (*AccessToken, error) {
+	// The accessors of a lazy relying party panic when the discovery fails.
+	if lazy, ok := relyingParty.(*lazyRelyingParty); ok {
+		if err := lazy.init(); err != nil {
+			return nil, fmt.Errorf("OIDC discovery failed: %w", err)
+		}
+	}
+
 	newToken, err := client.RefreshTokens[*IDTokenClaims](ctx, relyingParty, token.Refresh, "", "")
 	if err != nil {
 		return nil, newErrInvalidAuthentication(err)

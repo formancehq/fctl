@@ -748,6 +748,87 @@ func NewStackTokenSource(
 	}
 }
 
+// storedTokenSource serves an access token from the profile directory and refreshes it on expiry.
+// It reads the stored token before each refresh, because another fctl process can have rotated it.
+type storedTokenSource struct {
+	mu           sync.Mutex
+	ctx          context.Context
+	relyingParty client.RelyingParty
+	token        *AccessToken
+	read         func() (*AccessToken, error)
+	write        func(AccessToken) error
+}
+
+func (s *storedTokenSource) Token() (*oauth2.Token, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.token != nil && !s.token.Expired() {
+		return s.token.ToOAuth2(), nil
+	}
+
+	token, err := s.read()
+	if err != nil {
+		return nil, err
+	}
+	if token == nil {
+		return nil, newErrInvalidAuthentication(errors.New("no stored access token, please run 'fctl login'"))
+	}
+
+	if token.Expired() {
+		token, err = Refresh(s.ctx, s.relyingParty, *token)
+		if err != nil {
+			return nil, fmt.Errorf("failed to refresh access token: %w", err)
+		}
+		if err := s.write(*token); err != nil {
+			return nil, err
+		}
+	}
+	s.token = token
+
+	return token.ToOAuth2(), nil
+}
+
+var _ oauth2.TokenSource = &storedTokenSource{}
+
+func NewMembershipTokenSource(cmd *cobra.Command, relyingParty client.RelyingParty, profileName string) oauth2.TokenSource {
+	return &storedTokenSource{
+		ctx:          cmd.Context(),
+		relyingParty: relyingParty,
+		read: func() (*AccessToken, error) {
+			profile, err := LoadProfile(cmd, profileName)
+			if err != nil || !profile.IsConnected() {
+				return nil, err
+			}
+			return &profile.RootTokens.Access, nil
+		},
+		write: func(token AccessToken) error {
+			profile, err := LoadProfile(cmd, profileName)
+			if err != nil {
+				return err
+			}
+			if !profile.IsConnected() {
+				return newErrInvalidAuthentication(errors.New("not authenticated, please run 'fctl login'"))
+			}
+			profile.RootTokens.Access = token
+			return WriteProfile(cmd, profileName, *profile)
+		},
+	}
+}
+
+func NewOrganizationTokenSource(cmd *cobra.Command, relyingParty client.RelyingParty, profileName, organizationID string) oauth2.TokenSource {
+	return &storedTokenSource{
+		ctx:          cmd.Context(),
+		relyingParty: relyingParty,
+		read: func() (*AccessToken, error) {
+			return ReadOrganizationToken(cmd, profileName, organizationID)
+		},
+		write: func(token AccessToken) error {
+			return WriteOrganizationToken(cmd, profileName, token)
+		},
+	}
+}
+
 func MembershipServerInfo(ctx context.Context, apiClient *membershipclient.SDK) (*components.ServerInfo, error) {
 	response, err := apiClient.GetServerInfo(ctx)
 	if err != nil {
