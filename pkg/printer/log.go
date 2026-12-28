@@ -1,6 +1,7 @@
 package printer
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 
@@ -8,8 +9,6 @@ import (
 
 	"github.com/formancehq/fctl/internal/membershipclient/v3/models/components"
 	"github.com/formancehq/go-libs/v4/time"
-
-	fctl "github.com/formancehq/fctl/v3/pkg"
 )
 
 func LogCursor(writer io.Writer, cursor *components.LogCursorData, withData bool) error {
@@ -18,7 +17,9 @@ func LogCursor(writer io.Writer, cursor *components.LogCursorData, withData bool
 	if withData {
 		header = append(header, "Data")
 	}
-	tableData := fctl.Map(cursor.GetData(), func(log components.Log) []string {
+	tableData := make([][]string, 0, len(cursor.GetData())+1)
+	tableData = append(tableData, header)
+	for _, log := range cursor.GetData() {
 		line := []string{
 			log.GetSeq(),
 			func() string {
@@ -28,23 +29,18 @@ func LogCursor(writer io.Writer, cursor *components.LogCursorData, withData bool
 				return log.GetUserID()
 			}(),
 			log.GetDate().Format(time.DateFormat),
-			log.GetAction(),
+			string(log.GetAction()),
 		}
 
 		if withData {
-			line = append(line, func() string {
-				data := log.GetData()
-				if data == (components.LogData{}) {
-					return ""
-				}
-				return fmt.Sprintf("%v", data)
-			}())
-
+			data, err := formatLogData(log.GetData())
+			if err != nil {
+				return fmt.Errorf("format log %s: %w", log.GetSeq(), err)
+			}
+			line = append(line, data)
 		}
-
-		return line
-	})
-	tableData = fctl.Prepend(tableData, header)
+		tableData = append(tableData, line)
+	}
 
 	if err := pterm.DefaultTable.
 		WithHasHeader().
@@ -60,4 +56,18 @@ func LogCursor(writer io.Writer, cursor *components.LogCursorData, withData bool
 		Next:     cursor.GetNext(),
 		Previous: cursor.GetPrevious(),
 	})
+}
+
+// The generated SDK can represent log data as an empty struct or a nullable map.
+func formatLogData(data any) (string, error) {
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return "", err
+	}
+	switch string(raw) {
+	case "null", "{}":
+		return "", nil
+	default:
+		return string(raw), nil
+	}
 }
